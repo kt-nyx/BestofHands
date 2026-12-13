@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 from decimal import Decimal
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -107,6 +108,21 @@ def release_changelog(path: Path, version: str) -> str:
     return "\n".join(entries)
 
 
+def changelog_text(html: str) -> str:
+    class TextParser(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts = []
+
+        def handle_data(self, data):
+            self.parts.append(data)
+
+    parser = TextParser()
+    parser.feed(html)
+    parser.close()
+    return " ".join(" ".join(parser.parts).split())
+
+
 def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
     published = read(f"/v3/mod-file-versions/{identifier(version_id)}")["data"]
     previous = read(f"/v3/mod-file-versions/{identifier(snapshot['previous_version_id'])}")["data"]
@@ -121,8 +137,12 @@ def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
         raise ValueError("Published description identity does not match")
     if description_bbcode(details.get("description") or "") != description_bbcode(snapshot["description"]):
         raise ValueError("Published description does not match the previous file")
-    if (details.get("changelog_html") or "").strip():
-        raise ValueError("Published file changelog is not blank")
+    file_changelog = (details.get("changelog_html") or "").strip()
+    if file_changelog:
+        if "changelog" not in snapshot:
+            raise ValueError("Published file changelog is not blank")
+        if changelog_text(file_changelog) != " ".join(snapshot["changelog"].split()):
+            raise ValueError("Published file changelog does not match the release notes")
     if "changelog" in snapshot:
         changelogs = read(f"/v3/mods/{identifier(snapshot['mod_id'])}/changelogs?page_size=100")["data"]
         entries = [entry for entry in changelogs if entry["version"] == snapshot["next_version"]]
@@ -134,7 +154,7 @@ def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
         "previous_version": snapshot["previous_version"],
         "previous_category": previous["category"],
         "description_sha256": snapshot["description_sha256"],
-        "bbcode_preserved": True, "changelog_blank": True,
+        "bbcode_preserved": True, "changelog_blank": not bool(file_changelog),
         "mod_changelog_verified": "changelog" in snapshot,
     }
 

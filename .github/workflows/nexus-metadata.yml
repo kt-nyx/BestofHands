@@ -31,10 +31,10 @@ jobs:
           PREVIOUS_VERSION_ID: ${{ inputs.previous_version_id }}
         run: |
           python3 - <<'PY'
-          import json, os, sys
+          import hashlib, json, os, sys
           from pathlib import Path
           sys.path.insert(0, 'scripts')
-          from nexus_release_metadata import identifier, read_api, file_details
+          from nexus_release_metadata import identifier, read_api, file_details, description_bbcode, release_changelog, verify
           result = {}
           for label, variable in [('published', 'VERSION_ID'), ('previous', 'PREVIOUS_VERSION_ID')]:
               version_id = identifier(os.environ[variable])
@@ -47,9 +47,23 @@ jobs:
               result[label] = {key: version[key] for key in ['version', 'category', 'game_scoped_id']}
               result[label].update(version_id=version_id, description=details.get('description'),
                                    changelog_html=details.get('changelog_html'))
+          mod_id = identifier(read_api('/v3/games/baldursgate3/mods/23881')['data']['id'])
+          description = description_bbcode(result['previous']['description'])
+          snapshot = {
+              'file_id': identifier(os.environ['NEXUSMODS_FILE_ID']),
+              'previous_version_id': identifier(os.environ['PREVIOUS_VERSION_ID']),
+              'previous_version': result['previous']['version'],
+              'next_version': result['published']['version'],
+              'description': description,
+              'description_sha256': hashlib.sha256(description.encode('utf-8')).hexdigest(),
+              'mod_id': mod_id,
+              'changelog': release_changelog(Path('CHANGELOG.md'), result['published']['version']),
+          }
+          result['verification'] = verify(snapshot, os.environ['VERSION_ID'])
           destination = Path(os.environ['RUNNER_TEMP']) / 'nexus-metadata.json'
           destination.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-          print('Read the two public descriptions and categories; no file was uploaded or changed.')
+          print(json.dumps(result['verification']))
+          print('Verified published metadata and changelog; no file was uploaded or changed.')
           PY
       - uses: actions/upload-artifact@v7
         with:
