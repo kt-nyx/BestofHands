@@ -95,6 +95,18 @@ def write_output(path: Path, name: str, value: str) -> None:
         output.write(f"{name}<<{delimiter}\n{value}\n{delimiter}\n")
 
 
+def release_changelog(path: Path, version: str) -> str:
+    text = path.read_text(encoding="utf-8")
+    heading = f"## Version {version}\n"
+    if text.count(heading) != 1:
+        raise ValueError("Release changelog must contain exactly one matching version heading")
+    section = text.split(heading, 1)[1].split("\n## ", 1)[0]
+    entries = [line.removeprefix("- ").strip() for line in section.splitlines() if line.strip()]
+    if not entries or any(not line.startswith("- ") for line in section.splitlines() if line.strip()):
+        raise ValueError("Release changelog must contain bullet entries")
+    return "\n".join(entries)
+
+
 def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
     published = read(f"/v3/mod-file-versions/{identifier(version_id)}")["data"]
     previous = read(f"/v3/mod-file-versions/{identifier(snapshot['previous_version_id'])}")["data"]
@@ -111,6 +123,11 @@ def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
         raise ValueError("Published description does not match the previous file")
     if (details.get("changelog_html") or "").strip():
         raise ValueError("Published file changelog is not blank")
+    if "changelog" in snapshot:
+        changelogs = read(f"/v3/mods/{identifier(snapshot['mod_id'])}/changelogs?page_size=100")["data"]
+        entries = [entry for entry in changelogs if entry["version"] == snapshot["next_version"]]
+        if len(entries) != 1 or entries[0]["entries"] != snapshot["changelog"].splitlines():
+            raise ValueError("Published mod changelog does not match the release notes")
     return {
         "version_id": identifier(version_id), "version": published["version"],
         "game_scoped_id": identifier(published["game_scoped_id"]),
@@ -118,6 +135,7 @@ def verify(snapshot: dict, version_id: str, read=read_api) -> dict:
         "previous_category": previous["category"],
         "description_sha256": snapshot["description_sha256"],
         "bbcode_preserved": True, "changelog_blank": True,
+        "mod_changelog_verified": "changelog" in snapshot,
     }
 
 
@@ -128,8 +146,12 @@ def main() -> None:
     args = parser.parse_args()
     if args.operation == "prepare":
         snapshot = prepare(os.environ["NEXUSMODS_FILE_ID"], os.environ["RELEASE_VERSION"])
+        mod = read_api(f"/v3/games/{GAME}/mods/{MOD_ID}")["data"]
+        snapshot["mod_id"] = identifier(mod["id"])
+        snapshot["changelog"] = release_changelog(Path(__file__).resolve().parents[1] / "CHANGELOG.md", snapshot["next_version"])
         args.snapshot.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
-        write_output(Path(os.environ["GITHUB_OUTPUT"]), "description", snapshot["description"])
+        for name in ("description", "mod_id", "changelog"):
+            write_output(Path(os.environ["GITHUB_OUTPUT"]), name, snapshot[name])
         print(f"Copying raw BBCode description from Nexus {snapshot['previous_version']} "
               f"({len(snapshot['description'])} characters)")
     else:
@@ -143,7 +165,7 @@ def main() -> None:
                     with Path(summary).open("a", encoding="utf-8") as output:
                         output.write(f"Nexus {result['version']} published. "
                                      f"Previous {result['previous_version']} is an old version. "
-                                     "File description preserved; changelog blank.\n")
+                                     "File description preserved; release changelog verified.\n")
                 return
             except ValueError:
                 if attempt == 5:

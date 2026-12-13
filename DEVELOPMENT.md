@@ -197,10 +197,27 @@ controllers, server profiles and the modifier renderer moved by different
 amounts. Translated-name assignment moved separately in both executables.
 
 Sanitized executable evidence and the 33-site verification reports are retained
-locally under `artifacts/`. These are static executable checks, not gameplay
-validation. No BG3 process was launched and no Windows UI was controlled.
-Lockpick, disarm, Inspiration and roll presentation on this build remain
-unverified in-game.
+locally under `artifacts/`. The maintainer subsequently reported normal mod
+behavior in-game on December 13. Fresh runtime logs identify that session as
+Vulkan, confirm 2.4.2 loaded against the exact new table, and show both hook
+sets installed, the server world found, system indexes 418/390 installed, and
+client presentation and both capabilities ready. Installed DLL/PAK hashes match
+the checked build. This establishes successful Vulkan startup and the player's
+overall functional confirmation; it does not separately establish every action,
+Inspiration retry, presentation edge case or multiplayer scenario. DX11 retains
+static executable validation only. The coding agent did not launch BG3 or
+control the Windows UI.
+
+The first post-reinstall attempt never loaded Native Mod Loader: Steam's
+`bink2w64.dll` and the retained `bink2w64_original.dll` were byte-identical.
+Best of Hands' PAK read an old November 2.4.1 native status file and correctly
+refused the mismatched bridge, despite the installed DLL being 2.4.2. The later
+successful Vulkan session generated fresh matching status/acknowledgements.
+The version-mismatch diagnostic now identifies the status file as its source,
+notes that it may be from an earlier run, and recommends checking Native Mod
+Loader as well as the DLL/PAK pair. The rejection and handshake checks are
+unchanged. README explains this reinstall failure and distinguishes Native
+Mod Loader from Script Extender. No MCM integration code changed in this update.
 
 ### September 2026 compatibility update (2.3.1)
 
@@ -670,8 +687,13 @@ rendered page or strip tags. The official upload
 action receives that same description and `archive_existing_version: false`,
 so the preceding version becomes publicly visible under old versions. A
 post-upload check verifies its category, the copied description, and a blank
-file changelog. Missing descriptions or duplicate versions stop before upload.
-GitHub release notes remain empty, and no Nexus changelog is submitted.
+file changelog. The separate mod-page changelog is populated from the current
+version's bullet entries in CHANGELOG.md using the official action's reviewed
+changelog-support commit. The helper resolves the global mod ID from the fixed
+BG3/mod endpoint and checks the published entries exactly. Version 2.4.2's
+approved entry only says the mod was updated for BG3 patch 4.1.1.7854485.
+Missing descriptions or duplicate versions stop before upload.
+GitHub release notes remain empty.
 Repository validation enforces this publication policy. Merge the release
 changes into `main`, wait for its CI/package checks, and tag that clean merged
 commit to publish.

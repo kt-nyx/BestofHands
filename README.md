@@ -54,8 +54,16 @@ Your left-click mode is saved on your computer and is independent of MCM profile
 7. Drag the **bin** folder from the ZIP file into your game folder.
 8. Profit!
 
+**After reinstalling or updating BG3:** Steam can replace Native Mod Loader's
+`bin\bink2w64.dll` with the original game file while leaving the DLLs in
+`bin\NativeMods` untouched. If those native mods stop loading, reinstall
+[Native Mod Loader](https://www.nexusmods.com/baldursgate3/mods/944). Installing
+Script Extender through BG3 Mod Manager does not reinstall Native Mod Loader.
+Best of Hands may report an old version in a previous run's status file when
+the loader is missing, even if the current DLL is installed correctly.
+
 ## Compatibility
-Version 2.4.2 adds compatibility tables for BG3 product version `4.1.1.7854485` (Steam build `27290467`, December 10, 2026) on both DX11 and Vulkan, retaining earlier supported builds. Both tables passed executable inspection; gameplay on this game build has not yet been verified. Update both the PAK and DLL together.
+Version 2.4.2 adds compatibility tables for BG3 product version `4.1.1.7854485` (Steam build `27290467`, December 10, 2026) on both DX11 and Vulkan, retaining earlier supported builds. Both tables passed executable inspection. The maintainer confirmed normal mod behavior in-game on Vulkan, and runtime logs confirm both features and roll presentation initialized successfully. DX11 gameplay on this build remains unverified. Update both the PAK and DLL together.
 
 If a future game update prevents a feature from starting, Best of Hands displays one message explaining which features are unavailable and where to check for an update on Nexus Mods. A warning that could not appear while your save was loading is retried when gameplay starts. The Nexus address is shown as plain text. You can continue using the normal game actions, and any working Best of Hands features stay available.
 
