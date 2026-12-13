@@ -1,11 +1,10 @@
 # Developing Best of Hands
 
-The current source is **2.4.1**. On October 21, 2026, the player confirmed the
-optimized build working, reported that the click-to-roll delay had disappeared,
-and approved the revised MCM layout. See [release preparation](RELEASE-PREP.md)
-for measured performance evidence and remaining coverage limits.
+The current source is **2.4.2**, a compatibility update for BG3's December 10,
+2026 build. Both renderer executables were inspected without launching BG3.
+See [release preparation](RELEASE-PREP.md) for evidence and gameplay limits.
 
-Best of Hands 2.4.1 consists of a normal BG3 PAK and a small Windows native plugin. The PAK selects the specialist and owns diagnostics; the DLL changes the roll-profile source at narrow validated server action boundaries and supplies the specialist's aggregate advantage at the exact client `DCActiveRoll` presentation boundary. A bounded, exact-roll-UUID client lease retains that presentation value after the replicated `RequestedRoll` is destroyed and preserves it through BG3's signature-validated modifier-aggregation and click-to-roll boundaries. These hooks never change the server roll component or outcome. On the client they may correct only presentation state, including the local advantage byte and immediate-total fallback flag; numeric result values and ownership remain unchanged. Neither half completes actions, rolls dice, consumes tools, or synthesizes success/failure outcomes. The left-click adapter activates only BG3's stock client Lockpick task through its validated native controller lifecycle; the only gameplay target rewrite is an accepted active-roll bonus: its already validated initiator target is changed to the specialist so the effect enters the delegated profile.
+Best of Hands 2.4.2 consists of a normal BG3 PAK and a small Windows native plugin. The PAK selects the specialist and owns diagnostics; the DLL changes the roll-profile source at narrow validated server action boundaries and supplies the specialist's aggregate advantage at the exact client `DCActiveRoll` presentation boundary. A bounded, exact-roll-UUID client lease retains that presentation value after the replicated `RequestedRoll` is destroyed and preserves it through BG3's signature-validated modifier-aggregation and click-to-roll boundaries. These hooks never change the server roll component or outcome. On the client they may correct only presentation state, including the local advantage byte and immediate-total fallback flag; numeric result values and ownership remain unchanged. Neither half completes actions, rolls dice, consumes tools, or synthesizes success/failure outcomes. The left-click adapter activates only BG3's stock client Lockpick task through its validated native controller lifecycle; the only gameplay target rewrite is an accepted active-roll bonus: its already validated initiator target is changed to the specialist so the effect enters the delegated profile.
 
 ## Runtime contract
 
@@ -168,6 +167,40 @@ and are never discarded while an installed hook could still call them. A
 temporary null server-world observation does not retire live hooks; a stable
 non-null replacement world drops only the retired slot addresses and reuses
 the callable originals while installing the replacement slots.
+
+### December 2026 compatibility update (2.4.2)
+
+The December 10 update changed the Windows executables to product version
+`4.1.1.7854485`, Steam build `27290467`. The existing exact tables no longer
+match, and the four Quick Lockpick boundaries moved too, so the conservative
+unknown-build path cannot retain either capability. Version 2.4.2 adds two
+reviewed tables, without changing signatures, layouts, runtime behavior or
+protocol 9. Older build tables remain available.
+
+| Executable | PE timestamp | SizeOfImage | SHA-256 |
+| --- | --- | --- | --- |
+| `bg3_dx11.exe` | `0x6AFDB17E` | `0x065B6000` | `96C77045BD06ACF4821A0E3C7A44938B51ADBA19B41D696289693878177C2791` |
+| `bg3.exe` | `0x6AFF07E4` | `0x06840000` | `0DF32923E017924500FFB0CF7434075FB0DBC9BEC8D17C24E08147674E5990D8` |
+
+Both Larian Authenticode signatures verified. All 33 guarded hook/helper
+addresses per executable match the unchanged exact signatures and decoded
+instruction boundaries. The leaf task getter was decoded separately because
+it has no unwind entry. Multi-match helpers were resolved through their
+callers and field accesses, not by selecting the nearest signature alone.
+Server globals were independently found through the existing server mapping
+pattern; the `+0x2b0` world access was checked in the current server destructor.
+Named type-registration functions independently identify the RollSystem and
+ModifierSystem index globals. Client setters and modifier refresh code retain
+the used field offsets and identify the property-notification helper/global.
+In particular, DX11 code largely moved by `+0x70` while Vulkan client rolls,
+controllers, server profiles and the modifier renderer moved by different
+amounts. Translated-name assignment moved separately in both executables.
+
+Sanitized executable evidence and the 33-site verification reports are retained
+locally under `artifacts/`. These are static executable checks, not gameplay
+validation. No BG3 process was launched and no Windows UI was controlled.
+Lockpick, disarm, Inspiration and roll presentation on this build remain
+unverified in-game.
 
 ### September 2026 compatibility update (2.3.1)
 
