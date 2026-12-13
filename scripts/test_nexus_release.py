@@ -6,7 +6,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from nexus_release_metadata import description_bbcode, prepare, verify, write_output
+from nexus_release_metadata import description_bbcode, prepare, verify, write_output, release_changelog
 
 
 class NexusMetadataTests(unittest.TestCase):
@@ -119,6 +119,24 @@ class NexusMetadataTests(unittest.TestCase):
                 target[field] = value
                 with self.assertRaisesRegex(ValueError, error):
                     verify(snapshot, "102", self.read)
+
+    def test_release_notes_select_only_the_current_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "CHANGELOG.md"
+            path.write_text("# Changelog\n\n## Version 2.4.2\n\n- Updated the mod for BG3 patch 4.1.1.7854485.\n\n## Version 2.4.1\n\n- Older change.\n", encoding="utf-8")
+            self.assertEqual("Updated the mod for BG3 patch 4.1.1.7854485.", release_changelog(path, "2.4.2"))
+            with self.assertRaisesRegex(ValueError, "matching version"):
+                release_changelog(path, "2.4.3")
+
+    def test_mod_changelog_must_match_exactly_without_duplicate_entries(self):
+        snapshot = self.published()
+        snapshot.update(mod_id="12345", changelog="Updated the mod for BG3 patch 4.1.1.7854485.")
+        entry = {"version": "2.3.2", "entries": [snapshot["changelog"]]}
+        self.responses["/v3/mods/12345/changelogs?page_size=100"] = {"data": [entry]}
+        self.assertTrue(verify(snapshot, "102", self.read)["mod_changelog_verified"])
+        entry["entries"].append(snapshot["changelog"])
+        with self.assertRaisesRegex(ValueError, "mod changelog"):
+            verify(snapshot, "102", self.read)
 
 
 if __name__ == "__main__":

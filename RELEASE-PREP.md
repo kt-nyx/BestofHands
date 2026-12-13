@@ -1,75 +1,60 @@
-# Best of Hands 2.4.1 release preparation
+# Best of Hands 2.4.2 release preparation
 
-Version 2.4.1 is a performance and menu-layout patch after published 2.4.0.
-The player tested the optimized build, reported that everything worked and the
-click-to-roll delay had disappeared, then confirmed the revised MCM layout.
-On October 21, 2026, they authorized merging, cleanup, publication through the
-existing GitHub Actions workflow, and installation with the version increment.
+Version 2.4.2 adds compatibility with BG3's December 10, 2026 Windows update,
+product version `4.1.1.7854485`, Steam build `27290467`. The previous DLL
+cannot validate its native integration on this build and disables the affected
+features. The fix adds reviewed locations for DX11 and Vulkan; existing
+signatures, memory layouts, gameplay behavior and protocol 9 are unchanged.
+Update both the DLL and PAK together to preserve their version handshake.
 
-## Changes for players
+## Evidence and limits
 
-- Reduced background CPU usage while exploring.
-- Improved responsiveness when starting lockpick and disarm rolls.
-- Tidied the MCM settings layout and spacing.
+Both downloaded executables passed Larian digital-signature verification.
+All 33 guarded locations in each executable passed the existing exact byte
+signatures and instruction-boundary checks. Server globals, named system-index
+registration functions, client helper callers and memory-field accesses were
+inspected separately. Hashes and location changes are documented in
+[DEVELOPMENT.md](DEVELOPMENT.md#december-2026-compatibility-update-242).
+Local sanitized evidence and verification reports are under `artifacts/`.
 
-All three independent feature modes, optional MCM, personal and host settings,
-tool compatibility, stock/story interactions, Inspiration and cleanup remain.
-Both DLL and PAK must be updated together. Protocol 9 is unchanged.
+The release checks cover Lua behavior/syntax, native unit tests with assertions,
+metadata, automation, workflow linting and archive contents. Packaging verifies
+that the PAK contains exactly the 19 source files and the ZIP contains the
+matching DLL, PAK and notices.
 
-## Performance and functionality evidence
+On December 13, the maintainer reported everything seemed to work in-game.
+Fresh logs establish Vulkan as the tested renderer: both native hook sets and
+the server update slots installed, and both capabilities plus client roll
+presentation reached ready. The installed PAK/DLL hashes matched the checked
+build. This supports Vulkan startup and the player's overall confirmation;
+individual lockpick/disarm cases, Inspiration retries, presentation edge cases
+and multiplayer were not independently recorded. DX11 remains statically
+validated without gameplay confirmation. The coding agent did not launch BG3
+or control Windows.
 
-The original worker repeatedly asked Windows to describe game memory regions
-through `VirtualQuery`. Aggregate timings attributed most of its CPU cost to
-the server-world preflight, with file polling a smaller secondary contributor.
-In focused DX11 gameplay at the same Jannath's Estate save, matched 29.3-second
-windows measured 53.3296% of one logical CPU before and 0.0533% after the first
-optimization pass. An 87-second optimized focused window recorded 0.0180%.
-Windows CPU accounting has limited resolution; this establishes negligible
-measured worker cost, not mathematical zero or a quantified FPS gain.
+The initial failed test was an installation issue: Steam had restored the
+original `bink2w64.dll`, so Native Mod Loader and the Best of Hands DLL never
+loaded. The PAK consequently read a stale November status file. README now
+explains how to restore that prerequisite after an update or reinstall, and
+the status-file version diagnostic no longer implies that an old DLL is loaded.
 
-Stable optimized intervals recorded no bridge reads, timestamp checks, status
-writes, refresh-lock attempts or memory-region queries. The remaining short
-world and hook-slot observations took about 0.44 milliseconds per ten seconds.
-Game-update wrapper overhead averaged 58.37 microseconds before and 0.17 after,
-excluding the original game update. Action, startup and recovery work still runs
-when needed. Detailed architecture and boundaries are in [DEVELOPMENT.md](DEVELOPMENT.md).
+## Publication
 
-The subsequent pass reduces repeated roll reads, unnecessary action-file reads,
-full client roll scans and unchanged writes. The player later confirmed the
-combined build working and reported the disappearing delay. These observations
-are distinct from the earlier matched CPU measurements; no new FPS percentage
-or second-pass CPU comparison is claimed.
+Three independent review agents checked the native tables against both current
+executables, startup/MCM behavior, and release metadata/archive contents. No
+functional update defect was found. Review fixes clarify the stale-status
+diagnostic and installation guidance and record the Vulkan gameplay evidence.
+After those fixes, all 86 Lua tests, native Release CTest, syntax, metadata,
+automation and workflow checks passed; the PAK and ZIP were rebuilt and their
+contents verified. The native DLL is byte-identical to the tested build.
 
-The first-pass functional capture covered lockpick and disarm profiles,
-specialist bonuses, Inspiration and a save/session transition, followed by
-empty action records and both capabilities ready, without Best of Hands native
-warnings or errors. Fresh Vulkan, multiplayer, MCM-absent gameplay and prolonged
-recovery testing are not independently established by this release session.
-The coding agent did not launch or control BG3 for this release.
-
-## Release checks and installation
-
-Release validation includes 86 Lua tests, native Release CTest with assertions,
-real directory-notification and guarded-read tests, source/metadata allowlists,
-Lua/YAML syntax, release automation tests, Markdown links and workflow linting.
-The build verifies all 19 extracted PAK files against source; packaging verifies
-the ZIP contents, embedded notices and archived binaries. GitHub Actions repeats
-validation before publication. Test output and rollback copies are kept in the
-maintainer's dated archive outside the checkout.
-
-Verbose native tracing and performance instrumentation are disabled in normal
-builds; build checks reject their enable/output markers. Lua tracing defaults
-off. Bounded startup/state-change notices and actionable errors remain for
-recovery and support, without periodic gameplay logging.
-
-The local install uses the incremented PAK and DLL and preserves saved feature
-settings and load order. Merge the reviewed source into main, verify merged-head
-CI, then push the annotated v2.4.1 tag. The tag workflow creates the GitHub
-release and publishes through the protected `nexus-production` environment.
-Retain that approval gate and preserve the current Nexus download instructions
-and visible older versions. The official upload action does not expose a
-changelog input; a Nexus page changelog requires signed-in editor access.
-The short player-facing notes are in [CHANGELOG.md](CHANGELOG.md).
-
-Only main should remain as a local branch after the release; retain branches
-with unmerged work and all release tags.
+The maintainer authorized publication after review on December 13, 2026.
+The approved Nexus changelog is: "Updated the mod for BG3 patch 4.1.1.7854485."
+The prepared version is 2.4.2. Use the existing GitHub Actions
+release path. Preserve the protected `nexus-production` environment, current
+Nexus download instructions and older visible versions. Do not bypass a
+required environment approval. The upload action is pinned to its reviewed
+changelog-support commit; it receives the current version's CHANGELOG.md entry
+and the global mod ID resolved through the fixed game/mod API endpoint.
+Post-upload checks verify that exact mod-page changelog, the preserved download
+description and the preceding version's continued visibility.

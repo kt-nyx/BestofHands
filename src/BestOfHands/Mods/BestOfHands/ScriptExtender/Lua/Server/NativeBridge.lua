@@ -70,9 +70,10 @@ function NativeBridge.ReadStatus(expectedVersion)
         return status, "native_status_invalid", "incomplete or malformed native status: " .. (errorMessage or "required fields missing")
     end
     if status.protocol ~= PROTOCOL or status.version ~= expectedVersion then
-        return status, "native_version_mismatch", "expected DLL " .. expectedVersion
-            .. " / protocol " .. PROTOCOL .. "; observed " .. status.version
-            .. " / protocol " .. status.protocol .. ". Update both DLL and PAK from the same ZIP."
+        return status, "native_version_mismatch", "expected " .. expectedVersion
+            .. " / protocol " .. PROTOCOL .. "; status file reports " .. status.version
+            .. " / protocol " .. status.protocol .. " (may be from an earlier run)."
+            .. " Check Native Mod Loader and update both DLL and PAK from the same ZIP."
     end
     return status
 end

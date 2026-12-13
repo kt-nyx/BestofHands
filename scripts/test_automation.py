@@ -135,7 +135,8 @@ assert "environment:\n      name: nexus-production" in release
 assert "file_id: ${{ vars.NEXUSMODS_FILE_ID }}" in release
 assert '          description: ${{ steps.nexus_metadata.outputs.description }}' in release
 assert '          archive_existing_version: false' in release
-assert '          changelog:' not in release
+assert '          changelog: ${{ steps.nexus_metadata.outputs.changelog }}' in release
+assert '          mod_id: ${{ steps.nexus_metadata.outputs.mod_id }}' in release
 assert 'nexus_release_metadata.py prepare' in release
 assert 'nexus_release_metadata.py verify' in release
 assert '--notes ""' in release and '--generate-notes' not in release

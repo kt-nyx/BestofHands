@@ -137,9 +137,12 @@ if (-not $normalizedWorkflowText.Contains($normalizedExpectedNexusDescription)) 
     throw 'The Nexus release file description must be copied from the current file.'
 }
 if (-not $normalizedWorkflowText.Contains('          archive_existing_version: false') -or
-    $normalizedWorkflowText.Contains('          changelog:') -or
     -not $normalizedWorkflowText.Contains('--notes ""')) {
-    throw 'Nexus releases must retain visible old versions and leave changelogs/release notes blank.'
+    throw 'Nexus releases must retain visible old versions and leave GitHub release notes blank.'
+}
+if (-not $normalizedWorkflowText.Contains('          changelog: ${{ steps.nexus_metadata.outputs.changelog }}') -or
+    -not $normalizedWorkflowText.Contains('          mod_id: ${{ steps.nexus_metadata.outputs.mod_id }}')) {
+    throw 'The Nexus mod changelog and identity must come from reviewed release metadata.'
 }
 
 $semanticVersion = (Get-Content -LiteralPath $versionPath -Raw).Trim()

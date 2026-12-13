@@ -200,10 +200,12 @@ jobs:
 
       - name: Upload approved release to Nexus Mods
         id: nexus_upload
-        uses: Nexus-Mods/upload-action@19da5c91527877cd0bfedc6e6239c911035846a0 # v1.0.0-beta.9
+        uses: Nexus-Mods/upload-action@8ad36f03907055b0ad3ce85598a1ee490b1e96e4 # reviewed changelog support
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
           file_id: ${{ vars.NEXUSMODS_FILE_ID }}
+          mod_id: ${{ steps.nexus_metadata.outputs.mod_id }}
+          changelog: ${{ steps.nexus_metadata.outputs.changelog }}
           filename: dist/${{ needs.verify.outputs.archive }}
           description: ${{ steps.nexus_metadata.outputs.description }}
           version: ${{ needs.verify.outputs.version }}
@@ -215,7 +217,7 @@ jobs:
           show_requirements_pop_up: true
           update_mod_version: true
 
-      - name: Verify description, old version visibility, and blank changelog
+      - name: Verify description, old version visibility, and release changelog
         env:
           NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
           NEXUS_VERSION_ID: ${{ steps.nexus_upload.outputs.version_id }}
