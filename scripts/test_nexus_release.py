@@ -134,6 +134,15 @@ class NexusMetadataTests(unittest.TestCase):
         entry = {"version": "2.3.2", "entries": [snapshot["changelog"]]}
         self.responses["/v3/mods/12345/changelogs?page_size=100"] = {"data": [entry]}
         self.assertTrue(verify(snapshot, "102", self.read)["mod_changelog_verified"])
+        details = self.responses["/v1/games/baldursgate3/mods/23881/files/1002.json"]
+        details["changelog_html"] = "<ul><li>" + snapshot["changelog"] + "</li></ul>"
+        result = verify(snapshot, "102", self.read)
+        self.assertTrue(result["mod_changelog_verified"])
+        self.assertFalse(result["changelog_blank"])
+        details["changelog_html"] = "<p>Unrequested extra notes.</p>"
+        with self.assertRaisesRegex(ValueError, "file changelog"):
+            verify(snapshot, "102", self.read)
+        details["changelog_html"] = "<p>" + snapshot["changelog"] + "</p>"
         entry["entries"].append(snapshot["changelog"])
         with self.assertRaisesRegex(ValueError, "mod changelog"):
             verify(snapshot, "102", self.read)

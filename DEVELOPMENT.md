@@ -686,13 +686,17 @@ requires formatting tags and preserves them unchanged; it does not scrape the
 rendered page or strip tags. The official upload
 action receives that same description and `archive_existing_version: false`,
 so the preceding version becomes publicly visible under old versions. A
-post-upload check verifies its category, the copied description, and a blank
-file changelog. The separate mod-page changelog is populated from the current
+post-upload check verifies its category and the copied description. The
+mod-page changelog is populated from the current
 version's bullet entries in CHANGELOG.md using the official action's reviewed
 changelog-support commit. The helper resolves the global mod ID from the fixed
 BG3/mod endpoint and checks the published entries exactly. Version 2.4.2's
 approved entry only says the mod was updated for BG3 patch 4.1.1.7854485.
 Missing descriptions or duplicate versions stop before upload.
+Nexus also exposes mod-page changelog entries in the legacy file response's
+`changelog_html`. A nonblank value there must render to exactly the approved
+release text; the mod-page entries are checked separately and must not contain
+duplicates. Older blank-changelog releases still require a blank file value.
 GitHub release notes remain empty.
 Repository validation enforces this publication policy. Merge the release
 changes into `main`, wait for its CI/package checks, and tag that clean merged
