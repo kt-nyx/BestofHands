@@ -10,7 +10,7 @@ $filter = Join-Path $env:RUNNER_TEMP 'executables.txt'
 
 function Get-Bg3Programs([string]$folder, [string]$manifest) {
     $destination = Join-Path $env:RUNNER_TEMP $folder
-    $options = @('-app','1086940','-depot','1086941','-filelist',$filter,'-dir',$destination,
+    $options = @('-app','1086940','-depot','1419652','-filelist',$filter,'-dir',$destination,
                  '-username',$env:STEAM_ACCOUNT,'-remember-password','-loginid','17419871')
     if ($manifest) { $options += @('-manifest',$manifest) }
     $result = & dotnet downloader/out/DepotDownloader.dll @options
