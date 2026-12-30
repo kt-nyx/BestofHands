@@ -179,7 +179,7 @@ jobs:
     needs: [discover, inspect]
     permissions:
       contents: read
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/build.yml
     with:
       candidate: ${{ needs.inspect.outputs.candidate }}
       build_id: ${{ needs.discover.outputs.build_id }}
