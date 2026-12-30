@@ -31,7 +31,10 @@ function Get-Bg3Programs([string]$folder, [string]$manifest) {
     return $id
 }
 $current = Get-Bg3Programs 'public' ''
-if ($current -ne $baseline.manifest) {
+if ($env:REPLAY -eq 'true') {
+    if ($current -ne '598465430155862319') { throw 'Replay requires the December 2026 Windows programs.' }
+    Get-Bg3Programs 'reference' '1625295449847783523' | Out-Null
+} elseif ($current -ne $baseline.manifest) {
     Get-Bg3Programs 'reference' $baseline.manifest | Out-Null
 }
 "MANIFEST=$current" >> $env:GITHUB_ENV

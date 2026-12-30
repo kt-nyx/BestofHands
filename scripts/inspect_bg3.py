@@ -179,6 +179,12 @@ def main():
     source = read(SOURCE)
     known = tables(source)
     previous = json.loads(read(STATE))
+    replay = os.getenv("REPLAY") == "true"
+    if replay:
+        previous = {"manifest": "1625295449847783523", "sha256": {
+            "bg3_dx11.exe": "6fa3cd43e1ade63c49d7ab9d82231f6e60ff5fc906db62c1be76cd926f37af00",
+            "bg3.exe": "e37dacd2fe5e9b781e44de7220266b9228f23f52c20f73099e9facb2e62ecda0",
+        }}
     candidate = dict(build=os.environ["EXPECTED_BUILD"], manifest=os.environ["MANIFEST"],
                      product=os.environ["PRODUCT"], sha256={}, rows={})
     for name in PROGRAMS:
@@ -186,7 +192,11 @@ def main():
         new = Image(root / "public/bin" / name)
         old = new if previous["manifest"] == candidate["manifest"] else Image(root / "reference/bin" / name)
         require(previous["sha256"][name] == old.digest, "Reference digest mismatch")
-        row = inspect(old, new, known[name][-1], guards(source))
+        reference = known[name][-2 if replay else -1]
+        row = inspect(old, new, reference, guards(source))
+        if replay:
+            require(row == known[name][-1], f"Reconstructed {name} table disagrees with December review")
+            print("Reproduced the reviewed December update from the September executable")
         candidate["sha256"][name] = new.digest
         candidate["rows"][name] = list(row.values())
         del old, new

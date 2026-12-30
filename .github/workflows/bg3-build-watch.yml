@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
+    inputs:
+      replay:
+        description: Reproduce the September to December 2026 compatibility update
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -134,6 +139,8 @@ jobs:
     if: needs.discover.outputs.pending == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     environment: steam-build
+    env:
+      REPLAY: ${{ github.event_name == 'workflow_dispatch' && inputs.replay }}
     timeout-minutes: 20
     permissions:
       contents: read
