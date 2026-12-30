@@ -15,12 +15,14 @@ concurrency:
 
 jobs:
   discover:
+    if: github.repository == 'kt-nyx/BestofHands' && github.ref == 'refs/heads/main'
     name: Read public Steam build
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
       contents: read
     outputs:
+      pending: ${{ steps.build.outputs.pending }}
       build_id: ${{ steps.build.outputs.build_id }}
     steps:
       - name: Check out trusted parser
@@ -59,6 +61,9 @@ jobs:
           [[ "$build_id" =~ ^[1-9][0-9]{5,19}$ ]]
           echo "build_id=$build_id" >> "$GITHUB_OUTPUT"
           echo "Observed BG3 Steam public build $build_id"
+          if [[ "$build_id" != "$(jq -r .build tools/bg3-build.json)" ]]; then
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+          fi
 
   notify:
     name: Compare durable state and notify
@@ -122,3 +127,60 @@ jobs:
           python scripts/manage_bg3_watch.py commit
           --detected "$DETECTED_BUILD"
           --state-issue "$STATE_ISSUE"
+
+  inspect:
+    name: Check both signed Windows executables
+    needs: discover
+    if: needs.discover.outputs.pending == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    environment: steam-build
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      candidate: ${{ steps.inspect.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SteamRE/DepotDownloader
+          ref: c553ef4d60c00a4f5fd16c9fe017f569001589ff
+          path: downloader
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Build the pinned Steam client
+        run: ./tools/steam/build-downloader.ps1 -Source "$PWD/downloader"
+      - name: Get only the two signed game programs from Steam
+        timeout-minutes: 10
+        env:
+          STEAM_ACCOUNT: ${{ secrets.STEAM_ACCOUNT }}
+          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
+          EXPECTED_BUILD: ${{ needs.discover.outputs.build_id }}
+        run: ./scripts/download-bg3.ps1
+      - uses: astral-sh/setup-uv@v8.3.2
+        with:
+          version: "0.11.14"
+          enable-cache: false
+      - name: Reconstruct and verify both native tables
+        id: inspect
+        env:
+          EXPECTED_BUILD: ${{ needs.discover.outputs.build_id }}
+        run: >-
+          uv run --python 3.13 --with pefile==2024.8.26 --with capstone==5.0.6
+          --with numpy==2.3.5 python -u scripts/inspect_bg3.py
+
+  validate:
+    needs: [discover, inspect]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      candidate: ${{ needs.inspect.outputs.candidate }}
+      build_id: ${{ needs.discover.outputs.build_id }}
+      rehearsal: ${{ github.event_name == 'workflow_dispatch' }}
