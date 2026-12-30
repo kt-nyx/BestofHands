@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Unlicense
+name: Steam session
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '39 9 * * *'
+
+permissions:
+  contents: read
+concurrency:
+  group: bg3-steam-build-watcher
+  cancel-in-progress: false
+
+jobs:
+  session:
+    if: github.repository == 'kt-nyx/BestofHands' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: steam-build
+    timeout-minutes: 8
+    steps:
+      - name: Check Steam session lifetime
+        id: expiry
+        env:
+          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import base64, datetime as dt, json, os
+          try:
+              payload = os.environ["STEAM_REFRESH_TOKEN"].split(".")[1]
+              claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+              expiry = dt.datetime.fromtimestamp(claims["exp"], dt.timezone.utc)
+              issued = dt.datetime.fromtimestamp(claims["iat"], dt.timezone.utc)
+          except Exception:
+              raise SystemExit("Missing or unreadable Steam session. See DEVELOPMENT.md.") from None
+          remaining = expiry - dt.datetime.now(dt.timezone.utc)
+          summary = f"Steam login issued {issued:%Y-%m-%d %H:%M UTC}, expires {expiry:%Y-%m-%d %H:%M UTC} ({(expiry-issued).total_seconds()/86400:.1f} days)."
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              print(summary, file=out)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"due={str(remaining <= dt.timedelta(days=30)).lower()}", file=out)
+          if remaining <= dt.timedelta(0):
+              raise SystemExit("Steam session expired. Run the SteamLogin tool in DEVELOPMENT.md.")
+          if remaining <= dt.timedelta(days=7):
+              print("::warning::Steam login expires in less than a week.")
+          PY
+
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: steps.expiry.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        if: steps.expiry.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
+        with:
+          dotnet-version: 10.0.x
+      - name: Build the session helper
+        if: steps.expiry.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
+        run: |
+          dotnet restore tools/steam/SteamSession --locked-mode
+          dotnet build tools/steam/SteamSession -c Release --no-restore
+      - name: Check GitHub write access and maintain Steam login
+        if: steps.expiry.outputs.due == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          STEAM_ACCOUNT: ${{ secrets.STEAM_ACCOUNT }}
+          STEAM_REFRESH_TOKEN: ${{ secrets.STEAM_REFRESH_TOKEN }}
+          STEAM_SECRET_WRITER: ${{ secrets.STEAM_SECRET_WRITER }}
+          DUE: ${{ steps.expiry.outputs.due }}
+        run: |
+          mode=--check
+          if [[ "$DUE" == true ]]; then mode=--renew; fi
+          dotnet tools/steam/SteamSession/bin/Release/net10.0/SteamSession.dll "$mode"
