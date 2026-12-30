@@ -90,7 +90,7 @@ def matches(image, signature):
 
 
 def relocate(old, new, address, label):
-    for size in (144, 320, 640):
+    for size in (128, 320, 640):
         sig = pattern(old, address, size)
         targets = matches(new, sig)
         if len(targets) == 1 and matches(old, sig) == {address}:
@@ -98,6 +98,36 @@ def relocate(old, new, address, label):
         if not targets:
             break
     raise ValueError(f"{label}: no unique matching instruction sequence")
+
+
+def anchored_match(old, new, site, key):
+    """Resolve duplicated compiler helpers only between two independently verified neighbors."""
+    try:
+        return relocate(old, new, site, key)
+    except ValueError:
+        pass
+    candidates = matches(new, pattern(old, site, 96))
+    require(candidates, f"{key}: surrounding instructions changed")
+    index = bisect.bisect_left(old.starts, site)
+    for direction in (-1, 1):
+        for distance in range(1, 25):
+            anchor = old.starts[index + direction * distance]
+            if abs(anchor - site) > 16384:
+                break
+            try:
+                location = relocate(old, new, anchor, key)
+            except ValueError:
+                continue
+            if not new.boundary(location):
+                continue
+            candidates.intersection_update({location + (site - anchor)})
+            break
+        else:
+            raise ValueError(f"{key}: no independent neighbor")
+        require(abs(anchor - site) <= 16384, f"{key}: neighbors too far apart")
+    require(len(candidates) == 1, f"{key}: inconsistent neighbor locations")
+    print(f"{key}: resolved by matching code on both sides")
+    return candidates.pop()
 
 
 def references(image, globals_by_address):
@@ -130,6 +160,7 @@ def move_globals(old, new, row):
     moved = {}
     for key, sites in references(old, addresses).items():
         targets = set()
+        verified = 0
         for site in sites[:64]:
             try:
                 address = relocate(old, new, site, key)
@@ -141,7 +172,8 @@ def move_globals(old, new, row):
             require(any(a <= target < b for a, b in new.writable), f"{key}: invalid global")
             targets.add(target)
             require(len(targets) == 1, f"{key}: contradictory references")
-            if len(sites) > 8 and site == sites[7]:
+            verified += 1
+            if verified == 8:
                 break
         require(targets, f"{key}: no verified references among {len(sites)} sites")
         moved[key] = targets.pop()
@@ -155,8 +187,13 @@ def inspect(old, new, row, signatures):
     result["timestamp"], result["imageSize"] = new.identity
     code = set(signatures) | {"clientPropertyChangedRva"}
     require(code | GLOBALS == {k for k in row if k.endswith("Rva")}, "Incomplete native coverage")
+    errors = []
     for key in sorted(code):
-        address = relocate(old, new, row[key], key)
+        try:
+            address = anchored_match(old, new, row[key], key)
+        except ValueError as err:
+            errors.append(str(err))
+            continue
         guard = signatures.get(key)
         if guard:
             require(old.at(row[key], len(guard)) == new.at(address, len(guard)) == guard,
@@ -164,6 +201,7 @@ def inspect(old, new, row, signatures):
         require(new.boundary(address, leaf=key == "clientGetCharacterTaskRva"),
                 f"{key}: invalid instruction boundary")
         result[key] = address
+    require(not errors, "Unresolved sites: " + ", ".join(errors))
     require(result["clientSetRunningTaskRva"] - result["clientGetCharacterTaskRva"] == 32,
             "Task accessors changed")
     result.update(move_globals(old, new, row))

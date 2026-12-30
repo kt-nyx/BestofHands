@@ -191,3 +191,54 @@ jobs:
       candidate: ${{ needs.inspect.outputs.candidate }}
       build_id: ${{ needs.discover.outputs.build_id }}
       rehearsal: ${{ github.event_name == 'workflow_dispatch' }}
+
+  deliver:
+    name: Recreate tested source and dispatch release
+    needs: [discover, inspect, validate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reconstruct the tested change from numeric data
+        id: patch
+        env:
+          CANDIDATE: ${{ needs.inspect.outputs.candidate }}
+          EXPECTED_BUILD: ${{ needs.discover.outputs.build_id }}
+          REHEARSAL: ${{ github.event_name == 'workflow_dispatch' }}
+          TESTED_VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          python3 scripts/bg3_patch.py
+          test "$(cat VERSION)" = "$TESTED_VERSION"
+          git diff --check
+          git diff --stat
+          git add -u
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Verify Best of Hands $TESTED_VERSION for BG3 Steam build $EXPECTED_BUILD"
+          if [[ "$REHEARSAL" == true ]]; then
+            echo "Rehearsal complete. No push, tag, GitHub release or Nexus upload." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Publish only scheduled updates from unchanged main
+        if: github.event_name == 'schedule' && needs.discover.outputs.pending == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.patch.outputs.tag }}
+          RELEASE: ${{ steps.patch.outputs.release }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          if [[ "$RELEASE" != true ]]; then
+            git push origin HEAD:refs/heads/main
+            echo "Both programs are unchanged. Recorded the Steam build without a release." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git tag "$TAG"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+          # Pushes by GITHUB_TOKEN do not start another push workflow.
+          gh workflow run ci.yml --ref "$TAG" -f compatibility=true

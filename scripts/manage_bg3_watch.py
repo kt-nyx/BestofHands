@@ -91,11 +91,10 @@ def prepare(args: argparse.Namespace) -> None:
         f"- Watcher run: {args.run_url}\n"
         "- Steam: https://store.steampowered.com/app/1086940/\n"
         "- SteamDB: https://steamdb.info/app/1086940/patchnotes/\n\n"
-        "## Next steps\n\n"
-        "1. Generate sanitized local compatibility evidence on Windows.\n"
-        "2. Review the evidence and this issue.\n"
-        "3. Manually run the Codex compatibility-draft workflow.\n"
-        "4. Review and gameplay-test the resulting draft pull request.\n"
+        "## Compatibility checks\n\n"
+        "The scheduled watcher checks both Windows programs and releases a patch "
+        "if the native tables need updating and every check passes. "
+        "If it cannot verify a changed location, review the failed job before updating the mod.\n"
     )
     if existing:
         issue = existing[0]

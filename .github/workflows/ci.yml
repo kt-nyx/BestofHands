@@ -10,6 +10,11 @@ on:
       - "v*.*.*"
   pull_request:
   workflow_dispatch:
+    inputs:
+      compatibility:
+        description: Reserved for the scheduled BG3 watcher
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,12 +55,27 @@ jobs:
             --title "Best of Hands - Quick Lockpick & Disarm $env:RELEASE_TAG" `
             --notes ""
 
+  manual-review:
+    name: Approve a manual Nexus release
+    needs: release
+    if: github.ref_type == 'tag' && !(github.event_name == 'workflow_dispatch' && inputs.compatibility && github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    environment: nexus-manual-review
+    permissions: {}
+    steps:
+      - run: echo "Manual release approved."
+
   publish-nexus:
     name: Publish approved Nexus Mods release
-    if: github.ref_type == 'tag'
+    if: >-
+      always() && !cancelled() && github.ref_type == 'tag' &&
+      needs.verify.result == 'success' && needs.release.result == 'success' &&
+      (needs.manual-review.result == 'success' ||
+      (github.event_name == 'workflow_dispatch' && inputs.compatibility && github.actor == 'github-actions[bot]'))
     needs:
       - verify
       - release
+      - manual-review
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -78,6 +98,12 @@ jobs:
         with:
           name: ${{ needs.verify.outputs.artifact }}
           path: dist
+
+      - name: Verify the release checksum
+        working-directory: dist
+        env:
+          CHECKSUM: ${{ needs.verify.outputs.checksum }}
+        run: sha256sum -c "$CHECKSUM"
 
       - name: Read the current Nexus file description
         id: nexus_metadata
