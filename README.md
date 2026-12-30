@@ -112,3 +112,5 @@ Thank you so much to the following mod authors for making these mods, which insp
 
 ## License
 Best of Hands is released under [The Unlicense](https://unlicense.org/). You may copy, modify, fork, redistribute, sell, relicense, or incorporate it without permission or credit. You do not need to publish source, use the same license, or notify the author.
+
+The [Steam automation helpers](tools/steam/README.md) are separate GPL-3.0-or-later tools for GitHub Actions. They are excluded from the mod download.

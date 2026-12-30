@@ -632,19 +632,21 @@ Eternal Lockpick `2.0.8.8` and Eternal Trap Disarm Kit `3.0.8.10` are integrated
 
 ## BG3 update and Codex draft automation
 
-### Scheduled watcher
+### Scheduled checks and releases
 
-`.github/workflows/bg3-build-watch.yml` runs at minute 17 every four hours and by manual dispatch. A secretless Ubuntu discovery job downloads SteamCMD directly from Valve, logs in anonymously, and parses only `depots.branches.public.buildid` for app `1086940`; unrelated `tested_build_id` fields are rejected. A separate issue-write job compares that decimal ID with one durable issue labelled `automation-state:bg3-build`. The initial `BG3_BASELINE_BUILD_ID` is `24532579`. An unchanged build causes no issue mutation or email; the successful Actions run is the record of the check.
+Every four hours the BG3 Steam build watcher asks Steam for the public build of app `1086940`. The notification issue tracks which updates have been emailed. Independently, [tools/bg3-build.json](tools/bg3-build.json) tracks the last verified Windows programs. A failed check leaves that file untouched so later checks retry. A separate workflow makes an empty commit after 50 idle days to keep the public repository active.
 
-For a new build, the workflow creates or updates one issue labelled `bg3-update-detected`, with exact hidden build markers, old/new IDs, UTC time, links, and manual next steps. It emails through Resend with a build-derived idempotency key and advances the durable state only after the provider accepts the email. Concurrency, state and issue markers, and the provider key prevent ordinary duplicates. GitHub and an external provider cannot form one atomic transaction, so a crash after email acceptance but before state advancement can retry the same provider request; Resend's idempotency key is the final duplicate guard.
+A Windows runner signs in only when inspection is needed. See [Steam setup](tools/steam/README.md) for access and renewal. The runner downloads only `bin/bg3_dx11.exe` and `bin/bg3.exe` from Steam depot `1419652`. It retrieves the prior manifest when needed. Both programs must have valid Larian signatures, matching product versions and the expected public build. The reference files must match the recorded SHA-256 digests. The runner never executes the game or publishes these files.
 
-Required repository configuration:
+[The inspector](scripts/inspect_bg3.py) compares instruction sequences, allowing address changes while retaining field offsets and exact runtime guards. It checks instruction boundaries, follows references to writable globals, and requires both renderers to pass. A missing or ambiguous location stops publication. The automatic path only handles compatible code movement. Changes to how the game works can still require manual investigation. The optional Codex draft workflow below stays separate.
 
-- Secret `RESEND_API_KEY`.
-- Variables `NOTIFICATION_EMAIL_FROM` (a verified Resend sender), `NOTIFICATION_EMAIL_TO`, and `BG3_BASELINE_BUILD_ID=24532579`.
-- Default workflow permissions may stay read-only; the workflow declares only `issues: write` in its state job.
+[The patch generator](scripts/bg3_patch.py) accepts only numeric tables, fixed identifiers, version numbers and hashes. It adds new tables while preserving older ones, synchronizes the native and Lua versions, updates BG3 package metadata and writes a short changelog. If both programs are unchanged it records the verified build without a new mod version.
 
-If discovery fails, inspect the SteamCMD and parser steps and rerun; never paste Steam output into an agent prompt. If state validation fails, repair the single state issue marker rather than deleting issues. If email fails, no new build is committed to state, so a rerun safely reuses the same detection issue and idempotency key.
+The shared Windows job runs the repository checks, builds the PAK and DLL, runs native tests and checks the packaged files. The watcher regenerates the change on a clean runner. Scheduled runs push the source and version tag together, then explicitly dispatch CI and Release on that tag. Tag CI builds and tests again before publishing to GitHub and Nexus. These are static and automated checks. They cannot establish in-game behavior.
+
+Run **BG3 Steam build watcher** manually to rehearse a patch without pushing or releasing. The optional replay uses the September 2026 reference to check the December 2026 fix. For a failure, review the linked run in the update issue. If the tag already exists, use the failed release job to resume after checking both sites for an existing upload. Do not create a second version to retry a partial release.
+
+The issue and email steps use `BG3_BASELINE_BUILD_ID`, `RESEND_API_KEY`, `NOTIFICATION_EMAIL_FROM` and `NOTIFICATION_EMAIL_TO`. The notification state advances only after Resend accepts the message.
 
 ### Sanitized local evidence
 
@@ -665,14 +667,15 @@ The wrapper uses pinned `pefile` and Capstone packages. It emits executable and 
 
 Codex workflow configuration is therefore: environment secret `OPENAI_API_KEY`; repository secret `RESEND_API_KEY`; repository variables `CODEX_WORKFLOW_ACTOR`, `NOTIFICATION_EMAIL_FROM`, and `NOTIFICATION_EMAIL_TO`; and a protected `codex-compatibility` environment. No address, password, API key, or SMTP credential belongs in the repository.
 
-The workflow validates the issue marker and strict evidence schema without copying issue text into the prompt. After the protected environment is approved it sends the start email, then invokes the official `openai/codex-action`, pinned to v1.11 commit `52fe01ec70a42f454c9d2ebd47598f9fd6893d56`, Codex CLI `0.146.0`, Linux `drop-sudo`, and the `:workspace` permission profile. The Codex step receives no Git credentials, email secret, proprietary executable, Steam output, release notes, or network access. Its fixed prompt treats typed evidence as untrusted data and its JSON output is limited to a 250 KB text patch. Fresh jobs enforce a narrow source/test/documentation allowlist, reject release/version/workflow/Nexus/binary/symlink/submodule/path-traversal changes, apply the patch, open a generated branch and draft PR, and run the full Windows test/build/package suite with the pinned CMake toolchain. Nothing merges, tags, releases, uploads to Nexus, changes `main`, or uploads a BG3 executable automatically.
+The workflow validates the issue marker and strict evidence schema without copying issue text into the prompt. After the protected environment is approved it sends the start email, then invokes the official `openai/codex-action`, pinned to v1.11 commit `52fe01ec70a42f454c9d2ebd47598f9fd6893d56`, Codex CLI `0.146.0`, Linux `drop-sudo`, and the `:workspace` permission profile. The Codex step receives no Git credentials, email secret, proprietary executable, Steam output, release notes, or network access. Its fixed prompt treats typed evidence as untrusted data and its JSON output is limited to a 250 KB text patch. Fresh jobs enforce a narrow source/test/documentation allowlist, reject release/version/workflow/Nexus/binary/symlink/submodule/path-traversal changes, apply the patch, open a generated branch and draft PR, and run the full Windows test/build/package suite with the pinned CMake toolchain. The manual draft workflow cannot merge, tag, publish, change `main` or upload a BG3 executable.
 
 API usage is billed to the OpenAI API project behind `OPENAI_API_KEY`, separately from ChatGPT or Codex subscriptions. The job is capped at 30 minutes and enables an 80,000 weighted-token rollout budget. Use a dedicated API project/key, set conservative project monthly budget alerts and rate limits, and revoke the key when automation is not needed. Budget alerts are not guaranteed hard spending cutoffs; the workflow timeout and rollout budget are the per-run controls.
 
 Start and final emails use `RESEND_API_KEY`, `NOTIFICATION_EMAIL_FROM`, and `NOTIFICATION_EMAIL_TO`. Final status is `succeeded`, `failed`, or `needs intervention` and includes the Actions, update issue, and draft PR links when available. If preparation fails, correct the actor, issue marker, evidence path/schema, or SHA. If Codex fails, inspect only the trusted action log and rerun manually. If patch policy fails, review the rejected paths and revise the fixed prompt/evidence rather than weakening policy. If Windows validation fails, keep the PR in draft, fix it manually, and rerun tests. Never enable automatic merge or reuse the compatibility workflow as a release workflow.
 
-The existing `.github/workflows/ci.yml` remains the only release workflow. Its
-`nexus-production` approval and `NEXUSMODS_FILE_ID` remain in place. Before
+### Publishing to Nexus
+
+The only release workflow is `.github/workflows/ci.yml`. Manually created tags require approval in `nexus-manual-review`. The watcher dispatches CI with the repository workflow token on the generated tag. Only that bot dispatch with the compatibility flag skips the manual review job. The Nexus key and `NEXUSMODS_FILE_ID` remain in `nexus-production`, restricted to `v*.*.*` tags. Treat permission to push release tags as permission to publish. Before
 uploading, `scripts/nexus_release_metadata.py` reads the newest active main
 version in that file's update chain through Nexus API v3, then reads its
 raw BBCode description through the game-scoped API v1 file endpoint. The helper
@@ -681,7 +684,7 @@ preserving BBCode tags. Nexus returns those two encodings for the legacy and
 newly uploaded files respectively; the verification compares equivalent breaks.
 The protected, manual `Inspect published Nexus metadata` workflow can read
 public descriptions and categories after publication without another upload.
-It uses the same tag restrictions and approval gate as publication. The helper
+The same tag restriction applies to metadata inspection. The helper
 requires formatting tags and preserves them unchanged; it does not scrape the
 rendered page or strip tags. The official upload
 action receives that same description and `archive_existing_version: false`,

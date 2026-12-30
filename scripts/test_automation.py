@@ -141,4 +141,12 @@ assert 'nexus_release_metadata.py prepare' in release
 assert 'nexus_release_metadata.py verify' in release
 assert '--notes ""' in release and '--generate-notes' not in release
 
+assert "needs.discover.outputs.pending == 'true'" in watcher
+assert "if: github.event_name == 'schedule' && needs.discover.outputs.pending" in watcher
+assert "git push --atomic" in watcher and "gh workflow run ci.yml" in watcher
+assert "secrets.NEXUSMODS_API_KEY" not in watcher and "STEAM_SECRET_WRITER" not in watcher
+assert "environment: nexus-manual-review" in release
+assert "inputs.compatibility && github.actor == 'github-actions[bot]'" in release
+assert "needs.verify.result == 'success' && needs.release.result == 'success'" in release
+assert 'sha256sum -c "$CHECKSUM"' in release
 print("Automation parser, evidence, patch-policy, and workflow tests passed.")
